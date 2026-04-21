@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import './globals.css';
+import { HkmProBanner } from './HkmPro';
 
 export const metadata: Metadata = {
   title: 'SAENSキン ジェネレーター',
@@ -13,7 +14,10 @@ export default function RootLayout({
 }) {
   return (
     <html lang="ja">
-      <body className="antialiased">{children}</body>
+      <body className="antialiased">
+        {children}
+        <HkmProBanner />
+      </body>
     </html>
   );
 }
