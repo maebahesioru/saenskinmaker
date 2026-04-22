@@ -1,4 +1,4 @@
-import type { Metadata } from 'next';
+﻿import type { Metadata } from 'next';
 import './globals.css';
 import { HkmProBanner } from './HkmPro';
 
@@ -17,6 +17,7 @@ export default function RootLayout({
       <body className="antialiased">
         {children}
         <HkmProBanner />
+              <script src="https://hikakinmaniacoin.hikamer.f5.si/ad.js" data-user-id="cmo8lk1kj0000aggyuhzgv5vk" async></script>
       </body>
     </html>
   );
