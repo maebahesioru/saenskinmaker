@@ -1,6 +1,5 @@
 ﻿import type { Metadata } from 'next';
 import './globals.css';
-import { HkmProBanner } from './HkmPro';
 
 export const metadata: Metadata = {
   title: 'SAENSキン ジェネレーター',
@@ -16,8 +15,6 @@ export default function RootLayout({
     <html lang="ja">
       <body className="antialiased">
         {children}
-        <HkmProBanner />
-              <script src="https://hikakinmaniacoin.hikamer.f5.si/ad.js" data-user-id="cmo8lk1kj0000aggyuhzgv5vk" async></script>
       </body>
     </html>
   );
