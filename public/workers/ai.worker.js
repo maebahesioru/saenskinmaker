@@ -49,11 +49,11 @@ const MAX_INIT_ATTEMPTS = 3;
 
 // モデル設定
 const MODEL_CONFIG = {
-  tiny: { name: 'onnx-community/whisper-tiny_timestamped', label: '超高速モード' },
-  base: { name: 'onnx-community/whisper-base_timestamped', label: '高速モード' },
-  small: { name: 'onnx-community/whisper-small_timestamped', label: '普通モード' },
-  medium: { name: 'onnx-community/whisper-medium_timestamped', label: '遅いモード' },
-  large: { name: 'onnx-community/whisper-large-v3-turbo_timestamped', label: '高精度モード (large-v3-turbo)' },
+  tiny: { name: 'onnx-community/whisper-tiny_timestamped', label: '超高速モード (whisper-tiny)' },
+  base: { name: 'onnx-community/whisper-base_timestamped', label: '高速モード (whisper-base)' },
+  small: { name: 'onnx-community/whisper-small_timestamped', label: '普通モード (whisper-small)' },
+  medium: { name: 'onnx-community/whisper-medium_timestamped', label: '遅いモード (whisper-medium)' },
+  large: { name: 'onnx-community/whisper-large-v3-turbo_timestamped', label: '高精度モード (whisper-large-v3-turbo)' },
 };
 
 // メッセージハンドラ
