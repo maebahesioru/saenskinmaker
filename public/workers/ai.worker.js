@@ -196,8 +196,8 @@ async function loadModel(modelSize) {
     config.name,
     {
       device: deviceType,
-      // q8統一: ダウンロード容量がfp16比で約半分(速度は実測で同等)
-      dtype: 'q8',
+      // WebGPUはfp16(q8/int8はWebGPU実行でハングする既知リスク)、wasmはq8
+      dtype: deviceType === 'webgpu' ? 'fp16' : 'q8',
       quantized: true,
       progress_callback: (progress) => {
         const file = progress.file || '';
@@ -406,7 +406,7 @@ async function processAudio(audioData, sampleRate, referenceText) {
     });
 
     try {
-      const result = await transcriber(chunk, {
+      const result = await transcribeChunk(chunk, {
         return_timestamps: 'word',
         language: 'japanese',
         task: 'transcribe',
@@ -860,7 +860,7 @@ async function processWithScript(audioData, sampleRate, resampledData, reference
     });
 
     try {
-      const result = await transcriber(chunk, {
+      const result = await transcribeChunk(chunk, {
         return_timestamps: 'word',
         language: 'japanese',
         task: 'transcribe',
@@ -920,6 +920,36 @@ async function processWithScript(audioData, sampleRate, resampledData, reference
   const droppedMsg = dropped > 0 ? `（${dropped}個は短すぎて除外）` : '';
  postMessage({ type: 'progress', progress: 100, message: `台本モード完了: ${phonemes.length}モーラ検出${droppedMsg}` });
  postMessage({ type: 'result', phonemes });
+}
+
+// ---------------------------------------------------------------------------
+// 推論ヘルパー: タイムアウト検知 + WebGPUハング時のwasm自動フォールバック
+// ---------------------------------------------------------------------------
+
+function withTimeout(promise, ms, label) {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(`${label}が${Math.round(ms / 1000)}秒を超えたため中断しました`)), ms);
+    promise.then(
+      (v) => { clearTimeout(timer); resolve(v); },
+      (e) => { clearTimeout(timer); reject(e); }
+    );
+  });
+}
+
+async function transcribeChunk(chunk, options) {
+  try {
+    return await withTimeout(transcriber(chunk, options), 120000, '音声認識');
+  } catch (e) {
+    if (deviceType === 'webgpu') {
+      console.warn('WebGPU推論が失敗/タイムアウト。wasm(CPU)に自動フォールバックします:', e);
+      postMessage({ type: 'progress', progress: 0, message: 'WebGPUが不安定なためCPU(wasm)モードに切り替えました(再試行中)' });
+      deviceType = 'wasm';
+      transcriber = null;
+      await loadModel(currentModelSize);
+      return await withTimeout(transcriber(chunk, options), 300000, '音声認識(wasm)');
+    }
+    throw e;
+  }
 }
 
 function resampleAudio(audioData, fromSampleRate, toSampleRate) {
