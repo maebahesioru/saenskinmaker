@@ -7,7 +7,36 @@ let transcriber = null;
 let currentModelSize = 'small'; // デフォルト
 let pipelineModule = null;
 let deviceType = 'wasm';
-let kuromojiTokenizer = null;
+let sudachiApi = null;          // sudachi-tsモジュール（init/tokenize）
+let sudachiInitPromise = null;  // Sudachi初期化Promise（必要になったらawait）
+
+// Sudachi初期化: 辞書(123MB)を取得してTokenizerを構築
+async function initializeSudachi() {
+  try {
+    postMessage({ type: 'progress', progress: 4, message: '📚 Sudachi辞書(41MB gz)を読み込み中...' });
+    sudachiApi = await import('/vendor/sudachi-ts/sudachi-main.js');
+    await sudachiApi.initSudachi('/dict/system_small.dic.gz');
+    console.log('✅ Sudachi準備完了');
+    postMessage({ type: 'progress', progress: 5, message: '✅ Sudachi準備完了（ローカル辞書 2026版）' });
+  } catch (e) {
+    console.warn('Sudachi initialization failed:', e);
+    sudachiApi = null;
+    postMessage({ type: 'progress', progress: 5, message: '⚠️ Sudachiなしで続行（漢字→読み変換・台本モードは無効）' });
+  }
+}
+
+// Sudachiでトークナイズ（未初期化なら初期化を待つ）。失敗時はnull
+async function sudachiTokenize(text) {
+  if (!sudachiInitPromise) sudachiInitPromise = initializeSudachi();
+  await sudachiInitPromise;
+  if (!sudachiApi) return null;
+  try {
+    return sudachiApi.tokenizeSudachi(text, 'C');
+  } catch (e) {
+    console.warn('Sudachi tokenize failed:', e);
+    return null;
+  }
+}
 let initializationAttempts = 0;
 const MAX_INIT_ATTEMPTS = 3;
 
@@ -85,35 +114,9 @@ async function initializeModel(modelSize = 'small') {
     env.allowLocalModels = false;
     env.useBrowserCache = true;
 
-    // kuromoji直接使用（漢字→ひらがな変換）- ローカル辞書
-    console.log('📚 kuromoji初期化開始...');
-    postMessage({ type: 'progress', progress: 2, message: '📚 漢字変換辞書を読み込み中...' });
-    try {
-      // kuromoji.jsをスクリプトとして読み込み
-      console.log('importScripts実行中...');
-      importScripts('https://cdn.jsdelivr.net/npm/kuromoji@0.1.2/build/kuromoji.js');
-      console.log('importScripts完了、kuromoji:', typeof kuromoji);
-      
-      // tokenizerを初期化（ローカル辞書使用）
-      console.log('tokenizer初期化中...');
-      kuromojiTokenizer = await new Promise((resolve, reject) => {
-        kuromoji.builder({ dicPath: '/dict/' }).build((err, tokenizer) => {
-          if (err) {
-            console.error('kuromoji build error:', err);
-            reject(err);
-          } else {
-            console.log('tokenizer作成成功');
-            resolve(tokenizer);
-          }
-        });
-      });
-      console.log('✅ kuromoji準備完了');
-      postMessage({ type: 'progress', progress: 5, message: '✅ 漢字変換準備完了（ローカル辞書）' });
-    } catch (e) {
-      console.warn('Kuromoji initialization failed:', e);
-      console.error('詳細:', e.message, e.stack);
-      postMessage({ type: 'progress', progress: 5, message: '⚠️ 漢字変換なしで続行' });
-    }
+    // Sudachi（漢字→ひらがな変換・台本分割）- ローカル辞書(system_small.dic 123MB)
+    // モデル読み込みをブロックしないようバックグラウンドで初期化
+    sudachiInitPromise = initializeSudachi();
 
     // WebGPU対応チェック
     deviceType = 'wasm';
@@ -402,16 +405,17 @@ async function processAudio(audioData, sampleRate, referenceText) {
         // 最小0.05秒、最大0.5秒に制限
         const wordDuration = Math.max(0.05, Math.min(rawDuration, 0.5));
         
-        // 漢字→ひらがな変換、カタカナ→ひらがな変換
+        // 漢字→ひらがな変換、カタカナ→ひらがな変換（Sudachiの読みを使用）
         let hiraganaWord = katakanaToHiragana(word);
-        if (kuromojiTokenizer && /[\u4E00-\u9FAF]/.test(word)) {
+        if (/[\u4E00-\u9FAF]/.test(word)) {
           try {
-            const tokens = kuromojiTokenizer.tokenize(word);
-            hiraganaWord = tokens.map(t => t.reading || t.surface_form).join('');
-            hiraganaWord = katakanaToHiragana(hiraganaWord);
-            console.log(`漢字変換: "${word}" → "${hiraganaWord}"`);
+            const tokens = await sudachiTokenize(word);
+            if (tokens) {
+              hiraganaWord = katakanaToHiragana(tokens.map(t => t.reading || t.surface).join(''));
+              console.log(`漢字変換: "${word}" → "${hiraganaWord}"`);
+            }
           } catch (e) {
-            console.warn('Kuromoji conversion failed:', e);
+            console.warn('Sudachi conversion failed:', e);
           }
         }
         
@@ -742,22 +746,15 @@ function energySplitBounds(start, end, n, rms, rmsTimes) {
 // 台本テキストを単語分割し、Whisperの単語タイムスタンプ列に割り当てる。
 // 単語数が近ければ1対1対応、大きくずれる場合は読み文字数比で按分。
 // kana_support の align_reference_to_whisper_words と同一。
-function alignReferenceToWhisperWords(referenceText, whisperWords) {
-  if (!kuromojiTokenizer) return [];
-
-  let tokens;
-  try {
-    tokens = kuromojiTokenizer.tokenize(referenceText);
-  } catch (e) {
-    console.warn('kuromoji tokenize failed:', e);
-    return [];
-  }
+async function alignReferenceToWhisperWords(referenceText, whisperWords) {
+  const tokens = await sudachiTokenize(referenceText);
+  if (!tokens) return [];
 
   const refWords = tokens
-    .filter(t => t.surface_form.trim() !== '')
+    .filter(t => (t.surface || '').trim() !== '')
     .map(t => ({
-      text: t.surface_form,
-      reading: t.reading || t.surface_form,
+      text: t.surface,
+      reading: t.reading || t.surface,
       start: -1,
       end: -1,
     }));
@@ -853,7 +850,7 @@ async function processWithScript(audioData, sampleRate, resampledData, reference
 
   postMessage({ type: 'progress', progress: 50, message: `📜 音声認識完了（${whisperWords.length}単語）。台本をタイムスタンプに割り当て中...` });
 
-  const refWords = alignReferenceToWhisperWords(script, whisperWords);
+  const refWords = await alignReferenceToWhisperWords(script, whisperWords);
   if (!refWords.length) {
     throw new Error('台本の単語分割に失敗しました。台本テキストを確認してください。');
   }

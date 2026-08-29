@@ -1,0 +1,54 @@
+import { CategoryType } from '../dictionary/categoryType.js';
+import type { Grammar } from '../dictionary/grammar.js';
+import type { InputText } from './inputText.js';
+import type { InputTextBuilder } from './inputTextBuilder.js';
+export declare class UTF8InputTextBuilder implements InputTextBuilder {
+    private readonly originalText;
+    private modifiedText;
+    private modifiedToOriginal;
+    private readonly grammar;
+    constructor(text: string, grammar: Grammar);
+    private buildModifiedToOriginal;
+    replace(begin: number, end: number, str: string): void;
+    getOriginalText(): string;
+    getText(): string;
+    build(): InputText;
+    private getCharCategoryTypes;
+    private getCharCategoryContinuities;
+    private getCharCategoryContinuousLength;
+    private buildCanBowList;
+    private getUtf8ByteLength;
+    private getCodePointAt;
+    private offsetByCodePoints;
+    private isHighSurrogate;
+    private isLowSurrogate;
+}
+export declare class UTF8InputText implements InputText {
+    private readonly originalText;
+    private readonly modifiedText;
+    private readonly bytes;
+    private readonly byteToOriginal;
+    private readonly byteToModified;
+    private readonly modifiedToOriginal;
+    private readonly charCategories;
+    private readonly charCategoryContinuities;
+    private readonly canBowList;
+    constructor(_grammar: Grammar | null, originalText: string, modifiedText: string, bytes: Uint8Array, byteToOriginal: Int32Array, byteToModified: Int32Array, modifiedToOriginal: readonly number[], charCategories: readonly Set<CategoryType>[], charCategoryContinuities: readonly number[], canBowList: readonly boolean[]);
+    getText(): string;
+    getOriginalText(): string;
+    getSubstring(begin: number, end: number): string;
+    slice(begin: number, end: number): InputText;
+    modifiedOffset(index: number): number;
+    getOriginalIndex(index: number): number;
+    getCharCategoryTypes(index: number): Set<CategoryType>;
+    getCharCategoryTypes(begin: number, end: number): Set<CategoryType>;
+    getCodePointsOffsetLength(index: number, codePointOffset: number): number;
+    codePointCount(begin: number, end: number): number;
+    canBow(index: number): boolean;
+    getWordCandidateLength(index: number): number;
+    private isCharAlignment;
+    getNextInOriginal(index: number): number;
+    textIndexToOriginalTextIndex(index: number): number;
+    getByteText(): Uint8Array;
+    getCharCategoryContinuousLength(index: number): number;
+}

@@ -1,0 +1,37 @@
+import type { ProgressCallback } from './progress.js';
+export declare class DoubleArray {
+    private array;
+    private size;
+    private static readonly BLOCK_SIZE;
+    private static readonly NUM_EXTRA_BLOCKS;
+    private static readonly NUM_EXTRAS;
+    private static readonly UPPER_MASK;
+    private static readonly LOWER_MASK;
+    private units;
+    private extras;
+    private labels;
+    private extrasHead;
+    private progressFunction?;
+    constructor(progress?: ProgressCallback);
+    setArray(array: Int32Array, size: number): void;
+    getArray(): Int32Array | null;
+    getSize(): number;
+    totalSize(): number;
+    toByteArray(): Uint8Array;
+    clear(): void;
+    build(keys: Uint8Array[], values: number[]): void;
+    private buildFromKeySet;
+    private arrangeFromKeySet;
+    private findValidOffset;
+    private isValidOffset;
+    private reserveId;
+    private expandUnits;
+    private fixAllBlocks;
+    private fixBlock;
+    exactMatchSearch(key: Uint8Array): number[];
+    commonPrefixSearch(key: Uint8Array, offset?: number): IterableIterator<number[]>;
+    static hasLeaf(unit: number): boolean;
+    static value(unit: number): number;
+    static label(unit: number): number;
+    static offset(unit: number): number;
+}

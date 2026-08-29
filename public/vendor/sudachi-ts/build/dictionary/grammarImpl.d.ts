@@ -1,0 +1,32 @@
+import type { CharacterCategory } from './characterCategory.js';
+import { Connection } from './connection.js';
+import type { Grammar } from './grammar.js';
+import { POS } from './pos.js';
+export declare class GrammarImpl implements Grammar {
+    private posList;
+    private originalPosSize;
+    private isCopiedConnectTable;
+    private matrix;
+    private charCategory;
+    private _storageSize;
+    readonly INHIBITED_CONNECTION = 32767;
+    constructor(bytes?: Uint8Array, offset?: number);
+    getPartOfSpeechSize(): number;
+    getSystemPartOfSpeechSize(): number;
+    getPartOfSpeechString(posId: number): POS;
+    getPartOfSpeechId(pos: string[]): number;
+    getConnectCost(left: number, right: number): number;
+    setConnectCost(left: number, right: number, cost: number): void;
+    getBOSParameter(): number[];
+    getEOSParameter(): number[];
+    getCharacterCategory(): CharacterCategory | null;
+    setCharacterCategory(charCategory: CharacterCategory): void;
+    getConnection(): Connection;
+    invalidate(): void;
+    isValid(): boolean;
+    getStorageSize(): number;
+    addPosList(grammar: GrammarImpl): void;
+    registerPOS(pos: POS): number;
+    private readInt16;
+    private readString;
+}
