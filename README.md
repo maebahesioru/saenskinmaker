@@ -37,12 +37,12 @@ SAENSキン ジェネレーターは:
 ### 台本モード
 
 - セリフの台本テキストを貼り付けると「台本モード」で動作
-- 台本を単語分割し（**Sudachi** / sudachi-ts + SudachiDict 2026版 small辞書）、Whisperの単語タイムスタンプに割り当ててモーラ（50音）単位で正確に切り出す
+- 台本を単語分割し（**Sudachi** / sudachi-ts + SudachiDict 2026版 full辞書）、Whisperの単語タイムスタンプに割り当ててモーラ（50音）単位で正確に切り出す
 - 音声認識の読み間違いに左右されず、拗音・促音・長音も1モーラとして処理
 - モーラ境界はRMSエネルギーの均等按分 + 谷スナップで補正（kana_support 方式）
 - 空欄の場合は従来どおり全音ハントモード（全ひらがな71文字+拗音を音声全体から収集）
 
-> 辞書は SudachiDict small（system_small.dic）を gzip（41MB）で同梱し、ブラウザ側で DecompressionStream により展開して使用します。
+> 辞書は **SudachiDict full**（system_full.dic 360MB）を使用。GitHubの100MB/ファイル制限のため gzip（127MB）を2分割して同梱し、ブラウザ側で連結→DecompressionStream展開します。full読み込みに失敗した場合は small 辞書（41MB gz）へ自動フォールバックします。
 
 ## 技術スタック
 

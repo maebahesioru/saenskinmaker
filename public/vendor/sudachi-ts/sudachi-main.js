@@ -18,14 +18,36 @@ import { JoinKatakanaOovPlugin } from './build/plugins/pathRewrite/joinKatakanaO
 
 let tokenizer = null;
 
-export async function initSudachi(dictUrl) {
-  const res = await fetch(dictUrl);
-  if (!res.ok) {
-    throw new Error(`Sudachi辞書の取得に失敗しました: HTTP ${res.status}`);
+export async function initSudachi(dictUrls) {
+  const urls = Array.isArray(dictUrls) ? dictUrls : [dictUrls];
+  let bytes;
+  if (urls.length === 1) {
+    const res = await fetch(urls[0]);
+    if (!res.ok) {
+      throw new Error(`Sudachi辞書の取得に失敗しました: HTTP ${res.status}`);
+    }
+    bytes = new Uint8Array(await res.arrayBuffer());
+  } else {
+    // 分割配布: 各パーツをfetchして連結
+    const parts = [];
+    for (const u of urls) {
+      const res = await fetch(u);
+      if (!res.ok) {
+        throw new Error(`Sudachi辞書パーツの取得に失敗しました: HTTP ${res.status} (${u})`);
+      }
+      parts.push(new Uint8Array(await res.arrayBuffer()));
+    }
+    const total = parts.reduce((s, p) => s + p.length, 0);
+    bytes = new Uint8Array(total);
+    let off = 0;
+    for (const p of parts) {
+      bytes.set(p, off);
+      off += p.length;
+    }
   }
-  let bytes = new Uint8Array(await res.arrayBuffer());
   // .gzはブラウザのDecompressionStreamで伸張（GitHubの100MB制限対策でgz配布）
-  if (dictUrl.endsWith('.gz') && typeof DecompressionStream !== 'undefined') {
+  const gz = urls.every((u) => u.endsWith('.gz') || u.endsWith('.gz.part1') || u.endsWith('.gz.part2'));
+  if (gz && typeof DecompressionStream !== 'undefined') {
     const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
     bytes = new Uint8Array(await new Response(stream).arrayBuffer());
   }

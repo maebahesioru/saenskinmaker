@@ -10,14 +10,21 @@ let deviceType = 'wasm';
 let sudachiApi = null;          // sudachi-tsモジュール（init/tokenize）
 let sudachiInitPromise = null;  // Sudachi初期化Promise（必要になったらawait）
 
-// Sudachi初期化: 辞書(123MB)を取得してTokenizerを構築
+// Sudachi初期化: 辞書(full 127MB gz)を取得してTokenizerを構築
 async function initializeSudachi() {
   try {
-    postMessage({ type: 'progress', progress: 4, message: '📚 Sudachi辞書(41MB gz)を読み込み中...' });
+    postMessage({ type: 'progress', progress: 4, message: '📚 Sudachi辞書(full 127MB)を読み込み中...' });
     sudachiApi = await import('/vendor/sudachi-ts/sudachi-main.js');
-    await sudachiApi.initSudachi('/dict/system_small.dic.gz');
-    console.log('✅ Sudachi準備完了');
-    postMessage({ type: 'progress', progress: 5, message: '✅ Sudachi準備完了（ローカル辞書 2026版）' });
+    try {
+      await sudachiApi.initSudachi(['/dict/system_full.dic.gz.part1', '/dict/system_full.dic.gz.part2']);
+      console.log('✅ Sudachi準備完了（full辞書）');
+      postMessage({ type: 'progress', progress: 5, message: '✅ Sudachi準備完了（full辞書 2026版）' });
+    } catch (e) {
+      console.warn('Sudachi full辞書の初期化に失敗、small辞書にフォールバック:', e);
+      await sudachiApi.initSudachi('/dict/system_small.dic.gz');
+      console.log('✅ Sudachi準備完了（small辞書）');
+      postMessage({ type: 'progress', progress: 5, message: '✅ Sudachi準備完了（small辞書にフォールバック）' });
+    }
   } catch (e) {
     console.warn('Sudachi initialization failed:', e);
     sudachiApi = null;
