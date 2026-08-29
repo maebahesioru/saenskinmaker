@@ -13,22 +13,22 @@ let sudachiInitPromise = null;  // Sudachi初期化Promise（必要になった�
 // Sudachi初期化: 辞書(full 127MB gz)を取得してTokenizerを構築
 async function initializeSudachi() {
   try {
-    postMessage({ type: 'progress', progress: 4, message: '📚 Sudachi辞書(full 127MB)を読み込み中...' });
+   postMessage({ type: 'progress', progress: 4, message: 'Sudachi辞書(full 127MB)を読み込み中...' });
     sudachiApi = await import('/vendor/sudachi-ts/sudachi-main.js');
     try {
       await sudachiApi.initSudachi(['/dict/system_full.dic.gz.part1', '/dict/system_full.dic.gz.part2']);
       console.log('✅ Sudachi準備完了（full辞書）');
-      postMessage({ type: 'progress', progress: 5, message: '✅ Sudachi準備完了（full辞書 2026版）' });
+     postMessage({ type: 'progress', progress: 5, message: 'Sudachi準備完了（full辞書 2026版）' });
     } catch (e) {
       console.warn('Sudachi full辞書の初期化に失敗、small辞書にフォールバック:', e);
       await sudachiApi.initSudachi('/dict/system_small.dic.gz');
       console.log('✅ Sudachi準備完了（small辞書）');
-      postMessage({ type: 'progress', progress: 5, message: '✅ Sudachi準備完了（small辞書にフォールバック）' });
+     postMessage({ type: 'progress', progress: 5, message: 'Sudachi準備完了（small辞書にフォールバック）' });
     }
   } catch (e) {
     console.warn('Sudachi initialization failed:', e);
     sudachiApi = null;
-    postMessage({ type: 'progress', progress: 5, message: '⚠️ Sudachiなしで続行（漢字→読み変換・台本モードは無効）' });
+   postMessage({ type: 'progress', progress: 5, message: 'Sudachiなしで続行（漢字→読み変換・台本モードは無効）' });
   }
 }
 
@@ -76,7 +76,7 @@ self.onmessage = async (event) => {
         // モデルがまだ初期化中なら完了まで待つ(初期化と処理のレース対策)
         if (!transcriber) {
           if (modelInitPromise) {
-            postMessage({ type: 'progress', progress: 0, message: '⏳ モデル準備中...完了まで待機します' });
+           postMessage({ type: 'progress', progress: 0, message: 'モデル準備中...完了まで待機します' });
             await modelInitPromise;
           } else {
             throw new Error('モデルが初期化されていません(再試行してください)');
@@ -87,7 +87,7 @@ self.onmessage = async (event) => {
     }
   } catch (error) {
     console.error('Worker error:', error);
-    postMessage({
+   postMessage({
       type: 'error',
       error: error instanceof Error ? error.message : String(error)
     });
@@ -97,7 +97,7 @@ self.onmessage = async (event) => {
 // グローバルエラーハンドラ
 self.onerror = (e) => {
   console.error('Worker global error:', e);
-  postMessage({
+ postMessage({
     type: 'error',
     error: `グローバルエラー: ${e.message || e}`
   });
@@ -105,7 +105,7 @@ self.onerror = (e) => {
 
 self.onunhandledrejection = (e) => {
   console.error('Worker unhandled rejection:', e);
-  postMessage({
+ postMessage({
     type: 'error',
     error: `未処理のPromiseエラー: ${e.reason}`
   });
@@ -121,12 +121,12 @@ async function initializeModel(modelSize = 'small') {
   if (initializationAttempts > 1) {
     if (modelSize === 'small' || modelSize === 'medium' || modelSize === 'large') {
       modelSize = 'tiny';
-      postMessage({ type: 'progress', progress: 0, message: `⚠️ メモリ不足の可能性。tinyモデルに切り替え中...` });
+     postMessage({ type: 'progress', progress: 0, message: `メモリ不足の可能性。tinyモデルに切り替え中...` });
     }
   }
   
   try {
-    postMessage({ type: 'progress', progress: 0, message: '🚀 Transformers.js を読み込み中...' });
+   postMessage({ type: 'progress', progress: 0, message: 'Transformers.js を読み込み中...' });
 
     // transformers.jsをローカルベンダリング(COI下でCDN Worker生成がCOEPにブロックされるため)
     const { pipeline, env } = await import('/vendor/transformers/transformers.js');
@@ -153,7 +153,7 @@ async function initializeModel(modelSize = 'small') {
         const adapter = await navigator.gpu.requestAdapter();
         if (adapter) {
           deviceType = 'webgpu';
-          postMessage({ type: 'progress', progress: 5, message: '🚀 WebGPU検出！GPU加速有効' });
+         postMessage({ type: 'progress', progress: 5, message: 'WebGPU検出！GPU加速有効' });
         }
       } catch (e) {
         console.warn('WebGPU not available:', e);
@@ -170,7 +170,7 @@ async function initializeModel(modelSize = 'small') {
     const isMemoryError = errorMsg.includes('memory') || errorMsg.includes('OOM') || errorMsg.includes('allocation');
     
     if (isMemoryError && initializationAttempts < MAX_INIT_ATTEMPTS && modelSize !== 'tiny') {
-      postMessage({ type: 'progress', progress: 0, message: `⚠️ メモリエラー。tinyモデルで再試行中... (${initializationAttempts}/${MAX_INIT_ATTEMPTS})` });
+     postMessage({ type: 'progress', progress: 0, message: `メモリエラー。tinyモデルで再試行中... (${initializationAttempts}/${MAX_INIT_ATTEMPTS})` });
       await initializeModel('tiny');
       return;
     }
@@ -189,15 +189,15 @@ async function loadModel(modelSize) {
   }
 
   currentModelSize = modelSize;
-  postMessage({ type: 'progress', progress: 5, message: `📦 ${config.label}のモデルをダウンロード中...` });
+ postMessage({ type: 'progress', progress: 5, message: `${config.label}のモデルをダウンロード中...` });
 
   transcriber = await pipelineModule(
     'automatic-speech-recognition',
     config.name,
     {
       device: deviceType,
-      // WebGPUはfp16(高速・誤差ほぼ無し)、wasmはq8(整数SIMD高速)が最適
-      dtype: deviceType === 'webgpu' ? 'fp16' : 'q8',
+      // q8統一: ダウンロード容量がfp16比で約半分(速度は実測で同等)
+      dtype: 'q8',
       quantized: true,
       progress_callback: (progress) => {
         const file = progress.file || '';
@@ -208,18 +208,18 @@ async function loadModel(modelSize) {
           const shortFile = file ? file.split('/').pop() : '';
           const msg = shortFile ? `📥 ${shortFile}: ${pct}%` : `📥 ダウンロード中: ${pct}%`;
           const totalProgress = 5 + Math.round(pct * 0.9);
-          postMessage({ type: 'progress', progress: totalProgress, message: msg });
+         postMessage({ type: 'progress', progress: totalProgress, message: msg });
         } else if (status === 'initiate') {
           const shortFile = file.split('/').pop();
-          postMessage({ type: 'progress', progress: 5, message: `⏳ ${shortFile} を取得中...` });
+         postMessage({ type: 'progress', progress: 5, message: `${shortFile} を取得中...` });
         }
       }
     }
   );
   
   self.modelType = 'whisper';
-  postMessage({ type: 'progress', progress: 100, message: `✨ モデル準備完了！(${MODEL_CONFIG[modelSize].label})` });
-  postMessage({ type: 'modelReady', modelSize: currentModelSize });
+ postMessage({ type: 'progress', progress: 100, message: `モデル準備完了！(${MODEL_CONFIG[modelSize].label})` });
+ postMessage({ type: 'modelReady', modelSize: currentModelSize });
 }
 
 /**
@@ -227,7 +227,7 @@ async function loadModel(modelSize) {
  */
 async function changeModel(modelSize) {
   if (modelSize === currentModelSize) {
-    postMessage({ type: 'modelReady', modelSize: currentModelSize });
+   postMessage({ type: 'modelReady', modelSize: currentModelSize });
     return;
   }
   
@@ -356,7 +356,7 @@ async function processAudio(audioData, sampleRate, referenceText) {
     }
   }
 
-  postMessage({ type: 'progress', progress: 0, message: `🎯 ${targetChars.size}文字を検出中...` });
+ postMessage({ type: 'progress', progress: 0, message: `${targetChars.size}文字を検出中...` });
 
   // 16kHzにリサンプリング
     const targetSampleRate = 16000;
@@ -380,7 +380,7 @@ async function processAudio(audioData, sampleRate, referenceText) {
 
   for (let chunkIndex = 0; chunkIndex < totalChunks; chunkIndex++) {
     if (isAllFound()) {
-      postMessage({ type: 'progress', progress: 100, message: `✅ 全${getTotalTarget()}音を検出完了！` });
+     postMessage({ type: 'progress', progress: 100, message: `全${getTotalTarget()}音を検出完了！` });
       break;
     }
 
@@ -399,10 +399,10 @@ async function processAudio(audioData, sampleRate, referenceText) {
     const missingStr = missingAll.length <= 10 ? missingAll.join(' ') : `${missingAll.length}音`;
     
     const progressPct = Math.round(((chunkIndex + 1) / totalChunks) * 80);
-    postMessage({ 
+   postMessage({ 
       type: 'progress', 
       progress: progressPct, 
-      message: `🔍 チャンク ${chunkIndex + 1}/${totalChunks} (${getTotalFound()}/${getTotalTarget()}) 残り: ${missingStr}` 
+     message: `チャンク ${chunkIndex + 1}/${totalChunks} (${getTotalFound()}/${getTotalTarget()}) 残り: ${missingStr}` 
     });
 
     try {
@@ -559,10 +559,10 @@ async function processAudio(audioData, sampleRate, referenceText) {
 
               console.log(`✓「${youon}」@ ${absoluteStart.toFixed(2)}s - ${absoluteEnd.toFixed(2)}s → 補正: ${refined.refinedStart.toFixed(3)}s - ${refined.refinedEnd.toFixed(3)}s (単語: "${word}")`);
 
-              postMessage({ 
+             postMessage({ 
                 type: 'progress', 
                 progress: progressPct, 
-                message: `✨「${youon}」検出！ (${getTotalFound()}/${getTotalTarget()})` 
+               message: `「${youon}」検出！ (${getTotalFound()}/${getTotalTarget()})` 
               });
             }
             
@@ -590,10 +590,10 @@ async function processAudio(audioData, sampleRate, referenceText) {
 
                   console.log(`✓「${targetYouonChar}」(←${youon}で代用) @ ${absoluteStart.toFixed(2)}s - ${absoluteEnd.toFixed(2)}s → 補正: ${refined.refinedStart.toFixed(3)}s - ${refined.refinedEnd.toFixed(3)}s (単語: "${word}")`);
 
-                  postMessage({ 
+                 postMessage({ 
                     type: 'progress', 
                     progress: progressPct, 
-                    message: `✨「${targetYouonChar}」検出(${youon}で代用)！ (${getTotalFound()}/${getTotalTarget()})` 
+                   message: `「${targetYouonChar}」検出(${youon}で代用)！ (${getTotalFound()}/${getTotalTarget()})` 
                   });
                 }
               }
@@ -667,12 +667,12 @@ async function processAudio(audioData, sampleRate, referenceText) {
   const missingAll = [...missingChars, ...missingYouon];
   
   if (missingAll.length > 0) {
-    postMessage({ type: 'progress', progress: 100, message: `⚠️ 検出: ${getTotalFound()}音 / 未検出: ${missingAll.join(' ')}` });
+   postMessage({ type: 'progress', progress: 100, message: `検出: ${getTotalFound()}音 / 未検出: ${missingAll.join(' ')}` });
   } else {
-    postMessage({ type: 'progress', progress: 100, message: '✅ 全音検出完了！' });
+   postMessage({ type: 'progress', progress: 100, message: '全音検出完了！' });
   }
 
-  postMessage({ type: 'result', phonemes: allPhonemes });
+ postMessage({ type: 'result', phonemes: allPhonemes });
 }
 
 // ---------------------------------------------------------------------------
@@ -843,7 +843,7 @@ async function processWithScript(audioData, sampleRate, resampledData, reference
   const whisperWords = [];
   const script = referenceText.trim();
 
-  postMessage({ type: 'progress', progress: 0, message: `📜 台本モード開始（${totalChunks}チャンクを認識）...` });
+ postMessage({ type: 'progress', progress: 0, message: `台本モード開始（${totalChunks}チャンクを認識）...` });
 
   for (let chunkIndex = 0; chunkIndex < totalChunks; chunkIndex++) {
     const start = chunkIndex * chunkSize;
@@ -853,10 +853,10 @@ async function processWithScript(audioData, sampleRate, resampledData, reference
     const chunk = resampledData.slice(start, end);
     const chunkStartTime = start / targetSampleRate;
 
-    postMessage({
+   postMessage({
       type: 'progress',
       progress: Math.round(((chunkIndex + 1) / totalChunks) * 40),
-      message: `📜 音声認識 ${chunkIndex + 1}/${totalChunks}...`,
+     message: `音声認識 ${chunkIndex + 1}/${totalChunks}...`,
     });
 
     try {
@@ -882,11 +882,11 @@ async function processWithScript(audioData, sampleRate, resampledData, reference
       }
     } catch (e) {
       console.warn(`チャンク ${chunkIndex + 1} エラー:`, e);
-      postMessage({ type: 'progress', progress: 0, message: `⚠️ チャンク${chunkIndex + 1}の認識に失敗: ${e.message || e}` });
+     postMessage({ type: 'progress', progress: 0, message: `チャンク${chunkIndex + 1}の認識に失敗: ${e.message || e}` });
     }
   }
 
-  postMessage({ type: 'progress', progress: 50, message: `📜 音声認識完了（${whisperWords.length}単語）。台本をタイムスタンプに割り当て中...` });
+ postMessage({ type: 'progress', progress: 50, message: `音声認識完了（${whisperWords.length}単語）。台本をタイムスタンプに割り当て中...` });
 
   const refWords = await alignReferenceToWhisperWords(script, whisperWords);
   if (!refWords.length) {
@@ -918,8 +918,8 @@ async function processWithScript(audioData, sampleRate, resampledData, reference
   }
 
   const droppedMsg = dropped > 0 ? `（${dropped}個は短すぎて除外）` : '';
-  postMessage({ type: 'progress', progress: 100, message: `📜 台本モード完了: ${phonemes.length}モーラ検出${droppedMsg}` });
-  postMessage({ type: 'result', phonemes });
+ postMessage({ type: 'progress', progress: 100, message: `台本モード完了: ${phonemes.length}モーラ検出${droppedMsg}` });
+ postMessage({ type: 'result', phonemes });
 }
 
 function resampleAudio(audioData, fromSampleRate, toSampleRate) {
