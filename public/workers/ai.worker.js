@@ -57,20 +57,33 @@ const MODEL_CONFIG = {
 };
 
 // メッセージハンドラ
+let modelInitPromise = null; // モデル初期化中のPromise(processが先行しても待機させる)
+
 self.onmessage = async (event) => {
   const { type } = event.data;
 
   try {
     switch (type) {
       case 'init':
-        await initializeModel(event.data.modelSize || 'small');
+        modelInitPromise = initializeModel(event.data.modelSize || 'small');
+        await modelInitPromise;
         break;
       case 'changeModel':
-        await changeModel(event.data.modelSize);
+        modelInitPromise = changeModel(event.data.modelSize);
+        await modelInitPromise;
         break;
       case 'process':
-              await processAudio(event.data.audioData, event.data.sampleRate, event.data.referenceText);
-              break;
+        // モデルがまだ初期化中なら完了まで待つ(初期化と処理のレース対策)
+        if (!transcriber) {
+          if (modelInitPromise) {
+            postMessage({ type: 'progress', progress: 0, message: '⏳ モデル準備中...完了まで待機します' });
+            await modelInitPromise;
+          } else {
+            throw new Error('モデルが初期化されていません(再試行してください)');
+          }
+        }
+        await processAudio(event.data.audioData, event.data.sampleRate, event.data.referenceText);
+        break;
     }
   } catch (error) {
     console.error('Worker error:', error);
