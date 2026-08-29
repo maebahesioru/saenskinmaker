@@ -245,13 +245,16 @@ export function useAudioProcessor() {
 
     processingSourceIdRef.current = currentSourceId;
     
-    // ソースの処理状態を更新
+    // ソースの処理状態を更新（古い結果をクリアして誤表示を防ぐ）
     setAudioSources(prev => prev.map(s => 
-      s.id === currentSourceId ? { ...s, isProcessing: true } : s
+      s.id === currentSourceId
+        ? { ...s, phonemes: null, isProcessed: false, isProcessing: true }
+        : s
     ));
 
     setState(prev => ({
       ...prev,
+      results: null, // 前回の結果を残さない(別ファイルの結果が混ざって見える問題の防止)
       isProcessing: true,
       progress: 0,
       message: '処理開始...',
