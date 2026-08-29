@@ -116,7 +116,7 @@ export default function Home() {
                     <option key={opt.value} value={opt.value}>{opt.label}</option>
                   ))}
                 </select>
-                <span className="text-xs text-gray-500">※大きいほど高精度・低速</span>
+                <span className="text-xs text-gray-500">※大きいほど高精度（largeはturbo版で高速）</span>
               </div>
             </div>
           )}

@@ -53,7 +53,7 @@ const MODEL_CONFIG = {
   base: { name: 'onnx-community/whisper-base_timestamped', label: '高速モード' },
   small: { name: 'onnx-community/whisper-small_timestamped', label: '普通モード' },
   medium: { name: 'onnx-community/whisper-medium_timestamped', label: '遅いモード' },
-  large: { name: 'onnx-community/whisper-large-v3-turbo_timestamped', label: '超遅いモード' },
+  large: { name: 'onnx-community/whisper-large-v3-turbo_timestamped', label: '高精度モード (large-v3-turbo)' },
 };
 
 // メッセージハンドラ

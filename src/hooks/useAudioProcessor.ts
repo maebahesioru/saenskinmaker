@@ -10,7 +10,7 @@ export const MODEL_OPTIONS: { value: ModelSize; label: string }[] = [
   { value: 'base', label: '高速モード (base)' },
   { value: 'small', label: '普通モード (small)' },
   { value: 'medium', label: '遅いモード (medium)' },
-  { value: 'large', label: '超遅いモード (large)' },
+  { value: 'large', label: '高精度モード (large-v3-turbo)' },
 ];
 
 // 音声素材の型
