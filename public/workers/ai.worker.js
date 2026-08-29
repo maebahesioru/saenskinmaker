@@ -175,6 +175,7 @@ async function loadModel(modelSize) {
     config.name,
     {
       device: deviceType,
+      dtype: 'q8', // wasm/webgpu共通で8bit量子化を明示(WebGPUのデフォルトfp32より軽量)
       quantized: true,
       progress_callback: (progress) => {
         const file = progress.file || '';
