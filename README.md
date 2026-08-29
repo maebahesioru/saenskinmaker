@@ -55,8 +55,8 @@ SAENSキン ジェネレーターは:
 ## 開発
 
 ```bash
-npm install
-npm run dev
+bun install
+bun run dev
 ```
 
 ## デプロイ
@@ -64,7 +64,7 @@ npm run dev
 Vercelに直接デプロイ可能。
 
 ```bash
-npm run build
+bun run build
 ```
 
 ## 使い方
