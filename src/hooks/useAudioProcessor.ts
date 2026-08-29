@@ -243,7 +243,7 @@ export function useAudioProcessor() {
       audioData: channelData,
       sampleRate: audioBuffer.sampleRate,
       referenceText: scriptText.trim() || undefined,
-    });
+    }, [channelData.buffer]); // Transferable: コピーせず所有権ごと渡して高速化
   }, [audioBuffer, isModelReady, currentSourceId, scriptText]);
 
   // 候補選択を更新

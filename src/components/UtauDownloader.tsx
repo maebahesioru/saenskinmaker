@@ -134,7 +134,7 @@ export function UtauDownloader({ phonemes, audioSources }: UtauDownloaderProps) 
 
       // ZIPダウンロード
       setProgress('ZIPファイルを生成中...');
-      const blob = await zip.generateAsync({ type: 'blob' });
+      const blob = await zip.generateAsync({ type: 'blob', compression: 'STORE' }); // WAVは圧縮効果が薄いのでSTOREで高速生成
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;

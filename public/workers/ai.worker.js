@@ -117,6 +117,13 @@ async function initializeModel(modelSize = 'small') {
 
     const { pipeline, env } = await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.0.0');
     pipelineModule = pipeline;
+
+    // ONNX wasm実行のスレッド数をコア数まで増やす（CPU環境の推論が大幅高速化）
+    if (env && env.backends && env.backends.onnx && env.backends.onnx.wasm) {
+      const cores = (typeof navigator !== 'undefined' && navigator.hardwareConcurrency) || 4;
+      env.backends.onnx.wasm.numThreads = Math.min(cores, 8);
+      console.log(`✅ ONNX wasm numThreads = ${env.backends.onnx.wasm.numThreads}`);
+    }
     
     env.allowLocalModels = false;
     env.useBrowserCache = true;
@@ -175,7 +182,8 @@ async function loadModel(modelSize) {
     config.name,
     {
       device: deviceType,
-      dtype: 'q8', // wasm/webgpu共通で8bit量子化を明示(WebGPUのデフォルトfp32より軽量)
+      // WebGPUはfp16(高速・誤差ほぼ無し)、wasmはq8(整数SIMD高速)が最適
+      dtype: deviceType === 'webgpu' ? 'fp16' : 'q8',
       quantized: true,
       progress_callback: (progress) => {
         const file = progress.file || '';
@@ -388,6 +396,7 @@ async function processAudio(audioData, sampleRate, referenceText) {
         return_timestamps: 'word',
         language: 'japanese',
         task: 'transcribe',
+        batch_size: 2, // チャンクをまとめて処理して高速化
       });
 
       console.log(`チャンク ${chunkIndex + 1}:`, result.text);
@@ -837,6 +846,7 @@ async function processWithScript(audioData, sampleRate, resampledData, reference
         return_timestamps: 'word',
         language: 'japanese',
         task: 'transcribe',
+        batch_size: 2, // チャンクをまとめて処理して高速化
       });
 
       const chunks = result.chunks || [];
