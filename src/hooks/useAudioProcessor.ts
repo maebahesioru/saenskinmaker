@@ -41,6 +41,7 @@ export function useAudioProcessor() {
   const [isModelReady, setIsModelReady] = useState(false);
   const [currentModel, setCurrentModel] = useState<ModelSize>('small');
   const [isChangingModel, setIsChangingModel] = useState(false);
+  const [scriptText, setScriptText] = useState('');
   const workerRef = useRef<Worker | null>(null);
   const processingSourceIdRef = useRef<string | null>(null);
 
@@ -241,8 +242,9 @@ export function useAudioProcessor() {
       type: 'process',
       audioData: channelData,
       sampleRate: audioBuffer.sampleRate,
+      referenceText: scriptText.trim() || undefined,
     });
-  }, [audioBuffer, isModelReady, currentSourceId]);
+  }, [audioBuffer, isModelReady, currentSourceId, scriptText]);
 
   // 候補選択を更新
   const updateCandidateSelection = useCallback((phonemeText: string, candidateIndex: number) => {
@@ -308,6 +310,8 @@ export function useAudioProcessor() {
     isModelReady,
     currentModel,
     isChangingModel,
+    scriptText,
+    setScriptText,
     loadAudioFile,
     processAudio,
     changeModel,

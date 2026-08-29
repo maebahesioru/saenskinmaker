@@ -19,7 +19,9 @@ export default function Home() {
     isModelReady, 
     currentModel,
     isChangingModel,
-    loadAudioFile, 
+    scriptText,
+    setScriptText,
+    loadAudioFile,
     processAudio,
     changeModel,
     selectSource,
@@ -201,20 +203,39 @@ export default function Home() {
             </div>
             
             {!state.isProcessing && !audioSources.find(s => s.id === currentSourceId)?.isProcessed && (
-              <button
-                type="button"
-                onClick={processAudio}
-                disabled={!isModelReady}
-                className={`
-                  mt-4 px-6 py-3 rounded-lg font-medium transition-all
-                  ${isModelReady
-                    ? 'bg-gradient-to-r from-blue-500 to-purple-500 hover:from-blue-400 hover:to-purple-400'
-                    : 'bg-gray-600 cursor-not-allowed'
-                  }
-                `}
-              >
-                🎵 解析開始
-              </button>
+              <>
+                {/* 台本テキスト（任意） */}
+                <div className="mt-4">
+                  <label className="text-sm text-gray-400" htmlFor="script-text">
+                    📜 台本テキスト（任意）— あるとモーラ区切り精度が大幅UP
+                  </label>
+                  <textarea
+                    id="script-text"
+                    value={scriptText}
+                    onChange={(e) => setScriptText(e.target.value)}
+                    rows={4}
+                    placeholder={'例: こんにちは、今日はいい天気ですね'}
+                    className="mt-2 w-full px-4 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white placeholder-gray-400 focus:border-blue-500 focus:outline-none"
+                  />
+                  <p className="text-xs text-gray-500 mt-1">
+                    音声のセリフをそのまま貼り付けると「台本モード」で処理します。読み間違いに左右されず、正確な50音（モーラ）位置を検出できます。空欄の場合は従来どおり全音ハントで検出します。
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={processAudio}
+                  disabled={!isModelReady}
+                  className={`
+                    mt-4 px-6 py-3 rounded-lg font-medium transition-all
+                    ${isModelReady
+                      ? 'bg-gradient-to-r from-blue-500 to-purple-500 hover:from-blue-400 hover:to-purple-400'
+                      : 'bg-gray-600 cursor-not-allowed'
+                    }
+                  `}
+                >
+                  🎵 解析開始{scriptText.trim() ? '（台本モード）' : ''}
+                </button>
+              </>
             )}
           </section>
         )}

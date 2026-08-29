@@ -43,7 +43,7 @@ export interface OtoEntry {
 export type WorkerMessage =
   | { type: 'init'; modelSize?: string }
   | { type: 'changeModel'; modelSize: string }
-  | { type: 'process'; audioData: Float32Array; sampleRate: number }
+  | { type: 'process'; audioData: Float32Array; sampleRate: number; referenceText?: string }
   | { type: 'progress'; progress: number; message: string }
   | { type: 'modelReady'; modelSize?: string }
   | { type: 'result'; phonemes: RefinedPhoneme[] }

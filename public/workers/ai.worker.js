@@ -33,8 +33,8 @@ self.onmessage = async (event) => {
         await changeModel(event.data.modelSize);
         break;
       case 'process':
-        await processAudio(event.data.audioData, event.data.sampleRate);
-        break;
+              await processAudio(event.data.audioData, event.data.sampleRate, event.data.referenceText);
+              break;
     }
   } catch (error) {
     console.error('Worker error:', error);
@@ -204,11 +204,15 @@ async function changeModel(modelSize) {
 
 /**
  * 音声処理 - Whisperで単語単位のタイムスタンプを取得
+ * referenceText(台本)がある場合は台本モードで処理する
  */
-async function processAudio(audioData, sampleRate) {
+async function processAudio(audioData, sampleRate, referenceText) {
   if (!transcriber) {
     throw new Error('モデルが初期化されていません');
   }
+
+  // RMSエンベロープを事前計算（モーラ境界・文字分割の精度向上、kana_support方式）
+  const { rms, rmsTimes } = computeRmsEnvelope(audioData, sampleRate, 256, 1024);
 
   // 検出対象の文字セット（全ひらがな71文字）
   const targetChars = new Set([
@@ -322,8 +326,14 @@ async function processAudio(audioData, sampleRate) {
   postMessage({ type: 'progress', progress: 0, message: `🎯 ${targetChars.size}文字を検出中...` });
 
   // 16kHzにリサンプリング
-  const targetSampleRate = 16000;
-  const resampledData = resampleAudio(audioData, sampleRate, targetSampleRate);
+    const targetSampleRate = 16000;
+    const resampledData = resampleAudio(audioData, sampleRate, targetSampleRate);
+
+    // 台本モード（referenceText指定時）: 台本を単語分割し、Whisperのタイムスタンプに
+    // アラインしてモーラ単位で切り出す（kana_supportのテキストありモード相当）
+    if (referenceText && referenceText.trim()) {
+      return await processWithScript(audioData, sampleRate, resampledData, referenceText, rms, rmsTimes);
+    }
 
   // 30秒ごとに分割（精度重視）
   const chunkDuration = 30;
@@ -408,6 +418,9 @@ async function processAudio(audioData, sampleRate) {
         // 単語内の各文字をチェック
         const chars = [...hiraganaWord.replace(/\s/g, '')];
         
+        // 単語内の文字分割位置をエネルギー按分 + RMSの谷スナップで決定（kana_support方式）
+        const charBounds = energySplitBounds(wordStart, wordEnd, chars.length, rms, rmsTimes);
+        
         for (let i = 0; i < chars.length; i++) {
           // 全文字検出済みなら即終了
           if (foundChars.size >= targetChars.size) break;
@@ -417,8 +430,8 @@ async function processAudio(audioData, sampleRate) {
           // 直接マッチ
           if (targetChars.has(char)) {
             // 文字の位置を単語内で按分
-            const charStart = wordStart + (i / chars.length) * wordDuration;
-            const charEnd = wordStart + ((i + 1) / chars.length) * wordDuration;
+            const charStart = charBounds[i];
+            const charEnd = charBounds[i + 1];
             
             const absoluteStart = chunkStartTime + charStart;
             const absoluteEnd = chunkStartTime + charEnd;
@@ -454,8 +467,8 @@ async function processAudio(audioData, sampleRate) {
           if (reverseFallback.has(char)) {
             for (const targetChar of reverseFallback.get(char)) {
               if (targetChars.has(targetChar)) {
-                const charStart = wordStart + (i / chars.length) * wordDuration;
-                const charEnd = wordStart + ((i + 1) / chars.length) * wordDuration;
+                const charStart = charBounds[i];
+                const charEnd = charBounds[i + 1];
                 
                 const absoluteStart = chunkStartTime + charStart;
                 const absoluteEnd = chunkStartTime + charEnd;
@@ -491,8 +504,8 @@ async function processAudio(audioData, sampleRate) {
             
             // 直接マッチ
             if (targetYouon.has(youon) && !foundYouon.has(youon)) {
-              const youonStart = wordStart + (i / chars.length) * wordDuration;
-              const youonEnd = wordStart + ((i + 2) / chars.length) * wordDuration;
+              const youonStart = charBounds[i];
+              const youonEnd = charBounds[i + 2];
               
               const absoluteStart = chunkStartTime + youonStart;
               const absoluteEnd = chunkStartTime + youonEnd;
@@ -521,8 +534,8 @@ async function processAudio(audioData, sampleRate) {
             if (youonFallback[youon]) {
               for (const targetYouonChar of youonFallback[youon]) {
                 if (targetYouon.has(targetYouonChar) && !foundYouon.has(targetYouonChar)) {
-                  const youonStart = wordStart + (i / chars.length) * wordDuration;
-                  const youonEnd = wordStart + ((i + 2) / chars.length) * wordDuration;
+                  const youonStart = charBounds[i];
+                  const youonEnd = charBounds[i + 2];
                   
                   const absoluteStart = chunkStartTime + youonStart;
                   const absoluteEnd = chunkStartTime + youonEnd;
@@ -624,6 +637,254 @@ async function processAudio(audioData, sampleRate) {
   }
 
   postMessage({ type: 'result', phonemes: allPhonemes });
+}
+
+// ---------------------------------------------------------------------------
+// kana_support 移植: モーラ分割・RMSエネルギー按分・台本アライン
+// ---------------------------------------------------------------------------
+
+// 読み(カタカナ)をモーラ(拍)単位に分割。拗音・促音・長音は1モーラ扱い。
+// kana_support の _MORA_PATTERN と同一。
+const MORA_PATTERN = /[アイウエオ]|[カ-モヤユヨラ-ロワヲン][ァィゥェォャュョ]?|ー|ッ/g;
+
+function splitIntoMorae(kana) {
+  return kana.match(MORA_PATTERN) || [];
+}
+
+// RMSエンベロープ計算（librosa.feature.rms相当）
+function computeRmsEnvelope(audioData, sr, hop = 256, frameLength = 1024) {
+  const nFrames = Math.max(0, Math.floor((audioData.length - frameLength) / hop) + 1);
+  const rms = new Float32Array(nFrames);
+  const rmsTimes = new Float32Array(nFrames);
+  for (let f = 0; f < nFrames; f++) {
+    const start = f * hop;
+    const end = Math.min(start + frameLength, audioData.length);
+    let sum = 0;
+    for (let i = start; i < end; i++) sum += audioData[i] * audioData[i];
+    rms[f] = Math.sqrt(sum / (end - start));
+    rmsTimes[f] = start / sr;
+  }
+  return { rms, rmsTimes };
+}
+
+// 時刻tの前後window秒でRMSが最小の時刻へスナップ（谷に境界を寄せる）
+function snapToValley(t, window, rms, rmsTimes) {
+  const lo = t - window;
+  const hi = t + window;
+  let best = t;
+  let bestVal = Infinity;
+  for (let i = 0; i < rmsTimes.length; i++) {
+    if (rmsTimes[i] >= lo && rmsTimes[i] <= hi && rms[i] < bestVal) {
+      bestVal = rms[i];
+      best = rmsTimes[i];
+    }
+  }
+  return best;
+}
+
+// [start, end] を RMSエネルギーの累積量が均等になるように n 分割した境界時刻列。
+// kana_support の energy_boundaries と同一（searchsorted = bisect_left）。
+function energyBoundaries(start, end, n, rms, rmsTimes) {
+  const linear = () => {
+    const b = new Array(n + 1);
+    for (let i = 0; i <= n; i++) b[i] = start + ((end - start) * i) / n;
+    return b;
+  };
+
+  const idx = [];
+  for (let i = 0; i < rmsTimes.length; i++) {
+    if (rmsTimes[i] >= start && rmsTimes[i] <= end) idx.push(i);
+  }
+  if (idx.length < n + 1) return linear();
+
+  const segRms = idx.map(i => rms[i]);
+  let total = 0;
+  for (const v of segRms) total += v;
+  if (total <= 0) return linear();
+
+  const cums = new Array(segRms.length);
+  let cum = 0;
+  for (let i = 0; i < segRms.length; i++) {
+    cum += segRms[i];
+    cums[i] = cum;
+  }
+
+  const boundaries = [start];
+  for (let i = 1; i < n; i++) {
+    const target = (total * i) / n;
+    // np.searchsorted(cums, target) → 最初に target 以上の位置
+    let lo = 0;
+    let hi = cums.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (cums[mid] < target) lo = mid + 1;
+      else hi = mid;
+    }
+    const pos = Math.min(lo, segRms.length - 1);
+    boundaries.push(rmsTimes[idx[pos]]);
+  }
+  boundaries.push(end);
+  return boundaries;
+}
+
+// 区間をn分割し、内部境界をRMSの谷へスナップ（kana_support の境界スナップ相当）
+function energySplitBounds(start, end, n, rms, rmsTimes) {
+  const bounds = energyBoundaries(start, end, n, rms, rmsTimes);
+  if (bounds.length < 3) return bounds;
+  const unit = (end - start) / n;
+  const window = Math.min(0.08, Math.max(0.01, unit * 0.4));
+  for (let i = 1; i < bounds.length - 1; i++) {
+    bounds[i] = snapToValley(bounds[i], window, rms, rmsTimes);
+  }
+  return bounds;
+}
+
+// 台本テキストを単語分割し、Whisperの単語タイムスタンプ列に割り当てる。
+// 単語数が近ければ1対1対応、大きくずれる場合は読み文字数比で按分。
+// kana_support の align_reference_to_whisper_words と同一。
+function alignReferenceToWhisperWords(referenceText, whisperWords) {
+  if (!kuromojiTokenizer) return [];
+
+  let tokens;
+  try {
+    tokens = kuromojiTokenizer.tokenize(referenceText);
+  } catch (e) {
+    console.warn('kuromoji tokenize failed:', e);
+    return [];
+  }
+
+  const refWords = tokens
+    .filter(t => t.surface_form.trim() !== '')
+    .map(t => ({
+      text: t.surface_form,
+      reading: t.reading || t.surface_form,
+      start: -1,
+      end: -1,
+    }));
+
+  if (!whisperWords.length || !refWords.length) return [];
+
+  const startTime = whisperWords[0].start;
+  const totalDuration = whisperWords[whisperWords.length - 1].end - startTime;
+
+  if (Math.abs(refWords.length - whisperWords.length) <= Math.max(2, Math.floor(refWords.length / 4))) {
+    for (let i = 0; i < refWords.length; i++) {
+      const w = whisperWords[Math.min(i, whisperWords.length - 1)];
+      refWords[i].start = w.start;
+      refWords[i].end = w.end;
+    }
+  } else {
+    let totalChars = 0;
+    for (const rw of refWords) totalChars += rw.reading.length;
+    if (totalChars <= 0) return [];
+    let cursor = startTime;
+    for (const rw of refWords) {
+      const portion = totalDuration * (rw.reading.length / totalChars);
+      rw.start = cursor;
+      rw.end = cursor + portion;
+      cursor += portion;
+    }
+  }
+  return refWords;
+}
+
+// 単語区間をモーラ単位に分割（エネルギー按分 + RMSの谷スナップ）
+function wordSpansToMoraSegments(wordSpans, rms, rmsTimes) {
+  const segments = [];
+  for (const ws of wordSpans) {
+    const morae = splitIntoMorae(ws.reading);
+    if (!morae.length) continue;
+    const bounds = energySplitBounds(ws.start, ws.end, morae.length, rms, rmsTimes);
+    for (let i = 0; i < morae.length; i++) {
+      segments.push({ kana: morae[i], start: bounds[i], end: bounds[i + 1] });
+    }
+  }
+  return segments;
+}
+
+// 台本モード本体: 全チャンクを認識 → 台本とアライン → モーラ分割 → 音素リスト化
+async function processWithScript(audioData, sampleRate, resampledData, referenceText, rms, rmsTimes) {
+  const targetSampleRate = 16000;
+  const chunkDuration = 30;
+  const chunkSize = chunkDuration * targetSampleRate;
+  const totalChunks = Math.ceil(resampledData.length / chunkSize);
+  const whisperWords = [];
+  const script = referenceText.trim();
+
+  postMessage({ type: 'progress', progress: 0, message: `📜 台本モード開始（${totalChunks}チャンクを認識）...` });
+
+  for (let chunkIndex = 0; chunkIndex < totalChunks; chunkIndex++) {
+    const start = chunkIndex * chunkSize;
+    const end = Math.min(start + chunkSize, resampledData.length);
+    if (end - start < targetSampleRate * 1) continue;
+
+    const chunk = resampledData.slice(start, end);
+    const chunkStartTime = start / targetSampleRate;
+
+    postMessage({
+      type: 'progress',
+      progress: Math.round(((chunkIndex + 1) / totalChunks) * 40),
+      message: `📜 音声認識 ${chunkIndex + 1}/${totalChunks}...`,
+    });
+
+    try {
+      const result = await transcriber(chunk, {
+        return_timestamps: 'word',
+        language: 'japanese',
+        task: 'transcribe',
+      });
+
+      const chunks = result.chunks || [];
+      for (const item of chunks) {
+        if (!item.text || !item.timestamp) continue;
+        const [wordStart, wordEnd] = item.timestamp;
+        if (typeof wordStart !== 'number' || typeof wordEnd !== 'number') continue;
+        whisperWords.push({
+          text: item.text.trim(),
+          start: chunkStartTime + wordStart,
+          end: chunkStartTime + wordEnd,
+        });
+      }
+    } catch (e) {
+      console.warn(`チャンク ${chunkIndex + 1} エラー:`, e);
+      postMessage({ type: 'progress', progress: 0, message: `⚠️ チャンク${chunkIndex + 1}の認識に失敗: ${e.message || e}` });
+    }
+  }
+
+  postMessage({ type: 'progress', progress: 50, message: `📜 音声認識完了（${whisperWords.length}単語）。台本をタイムスタンプに割り当て中...` });
+
+  const refWords = alignReferenceToWhisperWords(script, whisperWords);
+  if (!refWords.length) {
+    throw new Error('台本の単語分割に失敗しました。台本テキストを確認してください。');
+  }
+
+  const segments = wordSpansToMoraSegments(refWords, rms, rmsTimes);
+
+  const MIN_MORA_DURATION = 0.04; // これより短いモーラ区間は除外（誤検出対策）
+  const phonemes = [];
+  let dropped = 0;
+
+  for (const seg of segments) {
+    if (seg.end - seg.start < MIN_MORA_DURATION) {
+      dropped++;
+      continue;
+    }
+    // 切り出し位置をゼロ交差にスナップしてノイズ軽減
+    const sSample = findNearestZeroCrossing(audioData, Math.floor(seg.start * sampleRate), Math.floor(0.003 * sampleRate));
+    const eSample = findNearestZeroCrossing(audioData, Math.floor(seg.end * sampleRate), Math.floor(0.003 * sampleRate));
+    phonemes.push({
+      text: katakanaToHiragana(seg.kana),
+      startTime: seg.start,
+      endTime: seg.end,
+      refinedStartTime: sSample / sampleRate,
+      refinedEndTime: eSample / sampleRate,
+      fromScript: true,
+    });
+  }
+
+  const droppedMsg = dropped > 0 ? `（${dropped}個は短すぎて除外）` : '';
+  postMessage({ type: 'progress', progress: 100, message: `📜 台本モード完了: ${phonemes.length}モーラ検出${droppedMsg}` });
+  postMessage({ type: 'result', phonemes });
 }
 
 function resampleAudio(audioData, fromSampleRate, toSampleRate) {
