@@ -33,21 +33,42 @@ export function useAudioProcessor() {
     error: null,
   });
 
+  // モバイル検出
+  const isMobile = typeof navigator !== 'undefined' && /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
+  const defaultModel: ModelSize = isMobile ? 'tiny' : 'small';
+
+  // モデル選択の永続化（再読込時も同じモードから開始）
+  const MODEL_STORAGE_KEY = 'saenskinmaker_model';
+  const getSavedModel = (): ModelSize => {
+    try {
+      const saved = localStorage.getItem(MODEL_STORAGE_KEY);
+      if (saved && MODEL_OPTIONS.some(o => o.value === saved)) {
+        return saved as ModelSize;
+      }
+    } catch {
+      // localStorageが使えない環境はデフォルト
+    }
+    return defaultModel;
+  };
+  const saveModel = (model: ModelSize) => {
+    try {
+      localStorage.setItem(MODEL_STORAGE_KEY, model);
+    } catch {
+      // 保存できなくても動作には影響しない
+    }
+  };
+
   // 複数音声素材を管理
   const [audioSources, setAudioSources] = useState<AudioSource[]>([]);
   const [currentSourceId, setCurrentSourceId] = useState<string | null>(null);
   
   const [audioBuffer, setAudioBuffer] = useState<AudioBuffer | null>(null);
   const [isModelReady, setIsModelReady] = useState(false);
-  const [currentModel, setCurrentModel] = useState<ModelSize>('small');
+  const [currentModel, setCurrentModel] = useState<ModelSize>(() => getSavedModel());
   const [isChangingModel, setIsChangingModel] = useState(false);
   const [scriptText, setScriptText] = useState('');
   const workerRef = useRef<Worker | null>(null);
   const processingSourceIdRef = useRef<string | null>(null);
-
-  // モバイル検出
-  const isMobile = typeof navigator !== 'undefined' && /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
-  const defaultModel: ModelSize = isMobile ? 'tiny' : 'small';
 
   // Worker初期化関数
   const initializeWorker = useCallback(() => {
@@ -80,7 +101,9 @@ export function useAudioProcessor() {
           setIsModelReady(true);
           setIsChangingModel(false);
           if (data.modelSize) {
-            setCurrentModel(data.modelSize as ModelSize);
+            const readyModel = data.modelSize as ModelSize;
+            setCurrentModel(readyModel);
+            saveModel(readyModel);
           }
           break;
         case 'result':
@@ -129,9 +152,8 @@ export function useAudioProcessor() {
       setIsModelReady(false);
     };
 
-    // モデル初期化（モバイルはtiny、PCはsmall）
-    const modelToUse = isMobile ? 'tiny' : currentModel;
-    workerRef.current.postMessage({ type: 'init', modelSize: modelToUse });
+    // モデル初期化（保存済みの選択を最優先。初回訪問時のみモバイルはtiny）
+    workerRef.current.postMessage({ type: 'init', modelSize: currentModel });
   }, [currentModel, isMobile]);
 
   // 初回マウント時にWorker初期化
@@ -153,6 +175,7 @@ export function useAudioProcessor() {
   const changeModel = useCallback((modelSize: ModelSize) => {
     if (!workerRef.current || isChangingModel || state.isProcessing) return;
     
+    saveModel(modelSize); // 選択した時点で保存（再読込しても同じモード）
     setIsChangingModel(true);
     setIsModelReady(false);
     setState(prev => ({ ...prev, progress: 0, message: 'モデル切り替え中...' }));
