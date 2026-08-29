@@ -433,6 +433,11 @@ async function processAudio(audioData, sampleRate, referenceText) {
           // 長すぎる場合は文字数で按分
           console.log(`長い単語をスキップ: "${word}" (${rawDuration.toFixed(2)}s)`);
         }
+        // 幅ゼロ/極小の単語はWhisperのハルシネーション(無音・音楽区間の「お」「と」連発)なので除外
+        if (rawDuration < 0.05) {
+          console.log(`ハルシネーションとみなしスキップ: "${word}" (${rawDuration.toFixed(3)}s)`);
+          continue;
+        }
         
         // 最小0.05秒、最大0.5秒に制限
         const wordDuration = Math.max(0.05, Math.min(rawDuration, 0.5));
@@ -872,6 +877,8 @@ async function processWithScript(audioData, sampleRate, resampledData, reference
         if (!item.text || !item.timestamp) continue;
         const [wordStart, wordEnd] = item.timestamp;
         if (typeof wordStart !== 'number' || typeof wordEnd !== 'number') continue;
+        // 幅ゼロ/極小の単語はハルシネーション(無音区間の幻聴)なので除外
+        if (wordEnd - wordStart < 0.05) continue;
         const wordText = item.text.trim().replace(PUNCT_RE, '');
         if (!wordText) continue;
         whisperWords.push({
@@ -938,7 +945,10 @@ function withTimeout(promise, ms, label) {
 
 async function transcribeChunk(chunk, options) {
   try {
-    return await withTimeout(transcriber(chunk, options), 120000, '音声認識');
+    const promise = transcriber(chunk, options);
+    // タイムアウト後に解決/拒否される古いPromiseの後続エラー(AbortError等)を握りつぶす
+    promise.catch(() => {});
+    return await withTimeout(promise, 120000, '音声認識');
   } catch (e) {
     if (deviceType === 'webgpu') {
       console.warn('WebGPU推論が失敗/タイムアウト。wasm(CPU)に自動フォールバックします:', e);
