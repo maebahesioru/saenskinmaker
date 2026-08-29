@@ -41,7 +41,7 @@ export interface OtoEntry {
 
 // Worker メッセージ型
 export type WorkerMessage =
-  | { type: 'init'; modelSize?: string }
+  | { type: 'init'; modelSize?: string; device?: 'auto' | 'wasm' }
   | { type: 'changeModel'; modelSize: string }
   | { type: 'process'; audioData: Float32Array; sampleRate: number; referenceText?: string }
   | { type: 'progress'; progress: number; message: string }

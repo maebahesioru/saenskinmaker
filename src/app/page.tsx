@@ -21,6 +21,8 @@ export default function Home() {
     isChangingModel,
     scriptText,
     setScriptText,
+    devicePref,
+    changeDevice,
     loadAudioFile,
     processAudio,
     changeModel,
@@ -113,12 +115,28 @@ export default function Home() {
                   aria-label="モデル選択"
                 >
                   {MODEL_OPTIONS.map(opt => (
-                    <option key={opt.value} value={opt.value}>{opt.label}</option>
-                  ))}
-                </select>
-                <span className="text-xs text-gray-500">※大きいほど高精度・低速（largeはturbo版で高速）</span>
-              </div>
-            </div>
+                                      <option key={opt.value} value={opt.value}>{opt.label}</option>
+                                    ))}
+                                  </select>
+                                  <span className="text-xs text-gray-500">※大きいほど高精度・低速（largeはturbo版で高速）</span>
+                                </div>
+
+                                {/* 実行デバイス選択 */}
+                                <div className="flex items-center gap-2">
+                                  <label className="text-sm text-gray-400" htmlFor="device-select">実行:</label>
+                                  <select
+                                    id="device-select"
+                                    value={devicePref}
+                                    onChange={(e) => changeDevice(e.target.value as 'auto' | 'wasm')}
+                                    disabled={state.isProcessing}
+                                    className="px-3 py-1.5 bg-gray-700 rounded-lg text-white text-sm border border-gray-600 focus:border-blue-500 focus:outline-none disabled:opacity-50"
+                                    aria-label="実行デバイス選択"
+                                  >
+                                    <option value="auto">自動（WebGPUがあれば使用）</option>
+                                    <option value="wasm">CPU（wasm・安定優先）</option>
+                                  </select>
+                                </div>
+                              </div>
           )}
         </div>
 

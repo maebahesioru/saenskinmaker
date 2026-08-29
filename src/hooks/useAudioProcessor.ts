@@ -58,6 +58,19 @@ export function useAudioProcessor() {
     }
   };
 
+  // 実行デバイス設定(自動=WebGPU / CPU強制)。WebGPUが不安定な環境向け
+  const DEVICE_STORAGE_KEY = 'saenskinmaker_device';
+  const getSavedDevice = (): 'auto' | 'wasm' => {
+    try {
+      const saved = localStorage.getItem(DEVICE_STORAGE_KEY);
+      if (saved === 'auto' || saved === 'wasm') return saved;
+    } catch {
+      // ローカルストレージ不可なら自動
+    }
+    return 'auto';
+  };
+  const [devicePref, setDevicePref] = useState<'auto' | 'wasm'>(() => getSavedDevice());
+
   // 複数音声素材を管理
   const [audioSources, setAudioSources] = useState<AudioSource[]>([]);
   const [currentSourceId, setCurrentSourceId] = useState<string | null>(null);
@@ -71,7 +84,7 @@ export function useAudioProcessor() {
   const processingSourceIdRef = useRef<string | null>(null);
 
   // Worker初期化関数
-  const initializeWorker = useCallback(() => {
+  const initializeWorker = useCallback((deviceOverride?: 'auto' | 'wasm') => {
     // 既存のWorkerを終了
     if (workerRef.current) {
       workerRef.current.terminate();
@@ -153,8 +166,21 @@ export function useAudioProcessor() {
     };
 
     // モデル初期化（保存済みの選択を最優先。初回訪問時のみモバイルはtiny）
-    workerRef.current.postMessage({ type: 'init', modelSize: currentModel });
-  }, [currentModel, isMobile]);
+    workerRef.current.postMessage({ type: 'init', modelSize: currentModel, device: deviceOverride ?? devicePref });
+  }, [currentModel, devicePref]);
+
+  // デバイス切り替え（保存+Worker再初期化）
+  const changeDevice = useCallback((device: 'auto' | 'wasm') => {
+    try {
+      localStorage.setItem(DEVICE_STORAGE_KEY, device);
+    } catch {
+      // 保存できなくても動作には影響しない
+    }
+    setDevicePref(device);
+    if (workerRef.current && !state.isProcessing) {
+      initializeWorker(device); // 新しいデバイス設定でWorkerを作り直す
+    }
+  }, [initializeWorker, state.isProcessing]);
 
   // 初回マウント時にWorker初期化
   useEffect(() => {
@@ -338,6 +364,8 @@ export function useAudioProcessor() {
     isChangingModel,
     scriptText,
     setScriptText,
+    devicePref,
+    changeDevice,
     loadAudioFile,
     processAudio,
     changeModel,

@@ -65,9 +65,9 @@ self.onmessage = async (event) => {
   try {
     switch (type) {
       case 'init':
-        modelInitPromise = initializeModel(event.data.modelSize || 'small');
-        await modelInitPromise;
-        break;
+              modelInitPromise = initializeModel(event.data.modelSize || 'small', event.data.device || 'auto');
+              await modelInitPromise;
+              break;
       case 'changeModel':
         modelInitPromise = changeModel(event.data.modelSize);
         await modelInitPromise;
@@ -114,7 +114,7 @@ self.onunhandledrejection = (e) => {
 /**
  * モデルの初期化
  */
-async function initializeModel(modelSize = 'small') {
+async function initializeModel(modelSize = 'small', devicePref = 'auto') {
   initializationAttempts++;
   
   // 初期化試行回数が多い場合、より軽いモデルに自動切り替え
@@ -146,14 +146,16 @@ async function initializeModel(modelSize = 'small') {
     // モデル読み込みをブロックしないようバックグラウンドで初期化
     sudachiInitPromise = initializeSudachi();
 
-    // WebGPU対応チェック
+    // WebGPU対応チェック（デバイス強制設定を尊重）
     deviceType = 'wasm';
-    if (typeof navigator !== 'undefined' && navigator.gpu) {
+    if (devicePref === 'wasm') {
+      postMessage({ type: 'progress', progress: 5, message: 'CPU(wasm)モードで実行します(安定優先)' });
+    } else if (typeof navigator !== 'undefined' && navigator.gpu) {
       try {
         const adapter = await navigator.gpu.requestAdapter();
         if (adapter) {
           deviceType = 'webgpu';
-         postMessage({ type: 'progress', progress: 5, message: 'WebGPU検出！GPU加速有効' });
+          postMessage({ type: 'progress', progress: 5, message: 'WebGPU検出！GPU加速有効' });
         }
       } catch (e) {
         console.warn('WebGPU not available:', e);
