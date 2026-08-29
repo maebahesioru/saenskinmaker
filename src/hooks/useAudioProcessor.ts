@@ -6,11 +6,11 @@ import type { ProcessingState, WorkerMessage, RefinedPhoneme } from '@/types';
 export type ModelSize = 'tiny' | 'base' | 'small' | 'medium' | 'large';
 
 export const MODEL_OPTIONS: { value: ModelSize; label: string }[] = [
-  { value: 'tiny', label: '超高速モード (tiny)' },
-  { value: 'base', label: '高速モード (base)' },
-  { value: 'small', label: '普通モード (small)' },
-  { value: 'medium', label: '遅いモード (medium)' },
-  { value: 'large', label: '高速モード (large-v3-turbo)' },
+  { value: 'tiny', label: '低精度モード (tiny)' },
+  { value: 'base', label: '中精度モード (base)' },
+  { value: 'small', label: '中高精度モード (small)' },
+  { value: 'medium', label: '高精度モード (medium)' },
+  { value: 'large', label: '超高精度モード (large-v3-turbo)' },
 ];
 
 // 音声素材の型
