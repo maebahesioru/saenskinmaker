@@ -115,7 +115,8 @@ async function initializeModel(modelSize = 'small') {
   try {
     postMessage({ type: 'progress', progress: 0, message: '🚀 Transformers.js を読み込み中...' });
 
-    const { pipeline, env } = await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.0.0');
+    // transformers.jsをローカルベンダリング(COI下でCDN Worker生成がCOEPにブロックされるため)
+    const { pipeline, env } = await import('/vendor/transformers/transformers.js');
     pipelineModule = pipeline;
 
     // ONNX wasm実行のスレッド数をコア数まで増やす（CPU環境の推論が大幅高速化）
@@ -409,7 +410,8 @@ async function processAudio(audioData, sampleRate, referenceText) {
         
         if (!item.text || !item.timestamp) continue;
 
-        const word = item.text.trim();
+        const word = item.text.trim().replace(PUNCT_RE, ''); // 句読点を除去(「(音)」等のゴミ候補対策)
+        if (!word) continue;
         const [wordStart, wordEnd] = item.timestamp;
         
         // 異常なタイムスタンプをスキップ（1秒以上の単語は分割が必要）
@@ -667,6 +669,9 @@ async function processAudio(audioData, sampleRate, referenceText) {
 // 読み(カタカナ)をモーラ(拍)単位に分割。拗音・促音・長音は1モーラ扱い。
 // kana_support の _MORA_PATTERN と同一。
 const MORA_PATTERN = /[アイウエオ]|[カ-モヤユヨラ-ロワヲン][ァィゥェォャュョ]?|ー|ッ/g;
+// Whisper認識結果に混ざる句読点・記号（「(音)」等のアノテーション対策）
+const PUNCT_RE = /[()（）「」『』【】《》〈〉、。・！？!?,.…〜～]/g;
+const PURE_PUNCT_RE = /^[()（）「」『』【】《》〈〉、。・！？!?,.…〜～\s]+$/;
 
 function splitIntoMorae(kana) {
   return kana.match(MORA_PATTERN) || [];
@@ -768,7 +773,7 @@ async function alignReferenceToWhisperWords(referenceText, whisperWords) {
   if (!tokens) return [];
 
   const refWords = tokens
-    .filter(t => (t.surface || '').trim() !== '')
+    .filter(t => (t.surface || '').trim() !== '' && !PURE_PUNCT_RE.test(t.surface || ''))
     .map(t => ({
       text: t.surface,
       reading: t.reading || t.surface,
@@ -854,8 +859,10 @@ async function processWithScript(audioData, sampleRate, resampledData, reference
         if (!item.text || !item.timestamp) continue;
         const [wordStart, wordEnd] = item.timestamp;
         if (typeof wordStart !== 'number' || typeof wordEnd !== 'number') continue;
+        const wordText = item.text.trim().replace(PUNCT_RE, '');
+        if (!wordText) continue;
         whisperWords.push({
-          text: item.text.trim(),
+          text: wordText,
           start: chunkStartTime + wordStart,
           end: chunkStartTime + wordEnd,
         });
